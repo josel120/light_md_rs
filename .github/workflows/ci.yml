@@ -1,0 +1,107 @@
+# Builds and tests light_md_rs on Windows, macOS and Linux for every push and pull request.
+# When a version tag (v*) is pushed, the binaries are attached to that GitHub release
+# (a draft release is created if none exists).
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-latest
+            package: linux-x64
+          - name: Windows
+            os: windows-latest
+            package: windows-x64
+          - name: macOS
+            os: macos-latest
+            package: macos-arm64
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: System libraries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libgl1-mesa-dev libwayland-dev \
+            libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
+
+      - name: Format
+        if: runner.os == 'Linux'
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        if: runner.os == 'Linux'
+        run: cargo clippy --all-targets
+
+      - name: Test
+        run: cargo test
+
+      - name: Build
+        run: cargo build --release
+
+      - name: Package
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then VERSION="${GITHUB_REF_NAME}"; else VERSION="dev-${GITHUB_SHA::7}"; fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          NAME="light_md_rs-${VERSION}-${{ matrix.package }}"
+          mkdir -p "dist/$NAME"
+          cp README.md README.es.md LICENSE "dist/$NAME/"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cp target/release/light_md.exe "dist/$NAME/"
+            (cd dist && 7z a "../$NAME.zip" "$NAME" > /dev/null)
+          else
+            cp target/release/light_md "dist/$NAME/"
+            if [ "$RUNNER_OS" = "Linux" ]; then
+              cp packaging/linux/light_md.desktop packaging/linux/light_md.svg "dist/$NAME/"
+            fi
+            tar -czf "$NAME.tar.gz" -C dist "$NAME"
+          fi
+          ls -l light_md_rs-*
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: light_md_rs-${{ env.VERSION }}-${{ matrix.package }}
+          path: |
+            light_md_rs-*.zip
+            light_md_rs-*.tar.gz
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The three jobs run at the same time: if two try to create the release,
+          # the second create fails harmlessly and the upload still works.
+          gh release view "$VERSION" > /dev/null 2>&1 || \
+            gh release create "$VERSION" --draft --title "light_md_rs $VERSION" --notes "Release notes to be written." || true
+          sleep 5
+          # Windows makes a .zip, macOS and Linux a .tar.gz.
+          gh release upload "$VERSION" $(ls light_md_rs-*.zip light_md_rs-*.tar.gz 2>/dev/null) --clobber

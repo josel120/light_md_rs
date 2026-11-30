@@ -1,0 +1,33 @@
+[package]
+name = "light_md_rs"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+description = "A lightweight Markdown editor with live preview, written in Rust (port of light_md)"
+license = "MIT"
+repository = "https://github.com/josel120/light_md_rs"
+readme = "README.md"
+keywords = ["markdown", "editor", "egui", "gui", "notes"]
+categories = ["text-editors", "gui"]
+
+[[bin]]
+name = "light_md"
+path = "src/main.rs"
+
+[dependencies]
+eframe = "0.29"
+egui_extras = { version = "0.29", default-features = false, features = ["file", "image"] }
+egui_commonmark = "0.18"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
+pulldown-cmark = { version = "0.12", default-features = false, features = ["html"] }
+rfd = "0.15"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+directories = "5"
+sys-locale = "0.3"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
