@@ -211,7 +211,7 @@ fn inline(job: &mut LayoutJob, s: &str, size: f32, color: Color32, p: &Palette) 
                     push(job, &s[start..i], plain.clone());
                     push(job, "[", dim.clone());
                     let mut f = format(font.clone(), p.link);
-                    f.underline = Stroke::new(1.0, p.link);
+                    f.underline = Stroke::new(1.0_f32, p.link);
                     push(job, &rest[1..close], f);
                     push(job, &rest[close..close + 2 + end + 1], dim.clone());
                     i += close + 2 + end + 1;
