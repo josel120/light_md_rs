@@ -138,6 +138,9 @@ pub struct LightMd {
     /// Selection to put in the active editor on the next frame (character range).
     pending_selection: Option<(usize, usize)>,
     scroll_to_cursor: bool,
+    /// Focus the active editor the next time it is drawn. Asking for focus while the editor is
+    /// not on screen (reading mode) points accessibility at a missing widget and crashes.
+    focus_editor: bool,
     allow_close: bool,
     title: String,
     // Synchronized scrolling: where the editor is (0..1), and the reading pane's last sizes.
@@ -174,6 +177,7 @@ impl LightMd {
             status: None,
             pending_selection: None,
             scroll_to_cursor: false,
+            focus_editor: false,
             allow_close: false,
             title: String::new(),
             editor_fraction: 0.0,
@@ -549,7 +553,7 @@ impl LightMd {
             Action::ToggleButtons => self.settings.show_buttons = !self.settings.show_buttons,
             Action::EditMode => {
                 self.settings.reader_mode = false;
-                ctx.memory_mut(|m| m.request_focus(editor_id(self.tab().id)));
+                self.focus_editor = true;
             }
             Action::ReaderMode => self.settings.reader_mode = true,
             Action::ToggleOutline => self.settings.show_outline = !self.settings.show_outline,
@@ -607,7 +611,7 @@ impl LightMd {
                     self.run(ctx, Action::ToggleDistraction);
                 } else if self.find.open {
                     self.find.open = false;
-                    ctx.memory_mut(|m| m.request_focus(editor_id(self.tab().id)));
+                    self.focus_editor = true;
                 } else {
                     self.settings.reader_mode = true;
                 }
@@ -1028,8 +1032,11 @@ impl LightMd {
                 .cursor
                 .set_char_range(Some(CCursorRange::two(CCursor::new(a), CCursor::new(b))));
             state.store(ui.ctx(), id);
-            ui.ctx().memory_mut(|m| m.request_focus(id));
+            self.focus_editor = true;
             self.scroll_to_cursor = true;
+        }
+        if std::mem::take(&mut self.focus_editor) {
+            ui.ctx().memory_mut(|m| m.request_focus(id));
         }
         let scroll_to_cursor = std::mem::take(&mut self.scroll_to_cursor);
         let mut layouter = |ui: &egui::Ui, text: &str, wrap_width: f32| {
